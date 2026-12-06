@@ -2,3 +2,4 @@ out/
 data/
 dist/data/
 *.class
+out-test/

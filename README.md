@@ -2,7 +2,7 @@
 
 Individual mini-project for **Object Oriented Programming & Java Lab (PCC-CS593)**, session 2026-27.
 
-**Student:** Surajit Sadhukhan  **Roll No.:** 12130824021
+**Student:** Surajit Sadhukhan  **Roll No.:** 12130824021  **Group:** A
 
 A desktop application written in pure Java (Swing, no third-party libraries) that manages a multi-floor
 parking lot: live slot map, vehicle check-in / check-out, automatic fee calculation, reservations,
@@ -88,11 +88,22 @@ src/com/parking/
 ## Documents (folder `docs/`)
 | File | Content |
 |------|---------|
-| `PSMS_SRS.pdf` | Software Requirements Specification |
-| `PSMS_UML_Diagrams.pdf` | Use case, class, sequence, activity and state diagrams (PNG sources in `docs/uml/`) |
-| `PSMS_Database_File_Design.pdf` | File layout, data dictionary, ER diagram |
-| `Software_Test_Plan.xlsx` | 27 test cases |
-| `PSMS_Project_Report.pdf` | Project report |
-| `PSMS_Presentation.pdf` | Presentation slides |
+| `SRS.pdf` | Software Requirements Specification (FR-01 to FR-44, NFR-01 to NFR-06) |
+| `Database_Design.pdf` | File storage design and data dictionary |
+| `SPMP.pdf` | Software Project Management Plan |
+| `Test_Plan.xlsx` | 20 test cases linked to SRS requirement IDs |
+| `Mini_Project_Report.pdf` | Mini-project report |
+| `Presentation.pdf` | Presentation slides |
+| `uml/` | Use case, class, sequence, activity, state, ER, DFD, V-model and architecture diagrams (PNG) |
+| `screens/` | Screenshots used in the report |
+
+## Tests
+`test/Logic.java` calls the services directly (billing, validation, check-in/out, persistence); `test/T2.java` drives the login window and the History export.
+Compile and run after building the jar:
+```
+javac -cp dist/ParkingSlotManagement.jar -d out-test test/Logic.java
+java -cp "dist/ParkingSlotManagement.jar;out-test" Logic
+```
+(use `:` instead of `;` on Linux and macOS)
 
 The runnable jar is `dist/ParkingSlotManagement.jar` (run with `java -jar`).

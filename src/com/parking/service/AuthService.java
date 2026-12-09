@@ -6,7 +6,6 @@ import com.parking.exception.ParkingException;
 import com.parking.exception.RecordNotFoundException;
 import com.parking.model.Admin;
 import com.parking.model.Attendant;
-import com.parking.model.Role;
 import com.parking.model.User;
 import com.parking.storage.UserRepository;
 import com.parking.util.PasswordHasher;
@@ -16,78 +15,102 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Handles sign-in and user administration. */
+/*
+ * AuthService - login aur staff accounts ka kaam.
+ * Login, naya user banana, user delete karna (admin ke liye). Users users.csv me save hote hain.
+ */
 public class AuthService {
 
     private final UserRepository repo;
-    private final List<User> users = new ArrayList<>();
-    private User current;
+    private final List<User> users;
 
-    public AuthService(Path dir) {
-        repo = new UserRepository(dir);
-        try {
-            users.addAll(repo.loadAll());
-        } catch (IOException e) {
-            System.err.println("Could not load users: " + e.getMessage());
-        }
-        if (users.isEmpty()) {
+    public AuthService(Path dataFolder) throws IOException {
+        this.repo = new UserRepository(dataFolder);
+        boolean firstRun = !repo.exists();
+        this.users = repo.loadAll();
+
+        if (firstRun) {
+            // Pehli baar: do default account bana do (password hash karke)
             users.add(new Admin("admin", PasswordHasher.hash("admin123"), "Surajit Sadhukhan"));
             users.add(new Attendant("attendant", PasswordHasher.hash("attend123"), "Samprikta Sadhukhan"));
-            persist();
+            repo.saveAll(users);
         }
     }
 
+    // LOGIN: username dhundo, password ka hash match karo. Sahi ho to User object wapas.
     public User login(String username, String password) throws AuthenticationException {
-        String u = username == null ? "" : username.trim().toLowerCase();
-        if (u.isEmpty() || password == null || password.isEmpty()) {
+        if (username == null || username.trim().isEmpty() || password == null || password.isEmpty()) {
             throw new AuthenticationException("Enter both username and password.");
         }
-        for (User user : users) {
-            if (user.getUsername().equals(u) && PasswordHasher.verify(password, user.getPasswordHash())) {
-                current = user;
-                return user;
+        for (User u : users) {
+            if (u.getUsername().equals(username.trim())
+                    && PasswordHasher.matches(password, u.getPasswordHash())) {
+                return u;
             }
         }
+        // Dhyan: ye nahi bataya ki username galat tha ya password (security ke liye)
         throw new AuthenticationException("Incorrect username or password.");
     }
 
-    public void logout() { current = null; }
+    // Naya staff account (admin ke liye)
+    public void addUser(String username, String fullName, String password, boolean admin)
+            throws ParkingException {
+        String uname = Validator.username(username);
+        String name = Validator.name(fullName);
+        String pass = Validator.password(password);
 
-    public User getCurrentUser() { return current; }
-
-    public List<User> getUsers() { return List.copyOf(users); }
-
-    public void addUser(String username, String fullName, String password, Role role) throws ParkingException {
-        String u = Validator.username(username);
-        String n = Validator.name(fullName);
-        Validator.password(password);
-        if (users.stream().anyMatch(x -> x.getUsername().equals(u))) {
-            throw new InvalidInputException("Username '" + u + "' already exists.");
+        for (User u : users) {
+            if (u.getUsername().equals(uname)) {
+                throw new InvalidInputException("Username '" + uname + "' already exists.");
+            }
         }
-        String hash = PasswordHasher.hash(password);
-        users.add(role == Role.ADMIN ? new Admin(u, hash, n) : new Attendant(u, hash, n));
-        persist();
+        String hash = PasswordHasher.hash(pass);
+        if (admin) {
+            users.add(new Admin(uname, hash, name));
+        } else {
+            users.add(new Attendant(uname, hash, name));
+        }
+        save();
     }
 
-    public void deleteUser(String username) throws ParkingException {
-        if (current != null && current.getUsername().equals(username)) {
+    /*
+     * User delete karo. Do rules (FR-34):
+     *   1) jis account se abhi login hain use delete nahi kar sakte
+     *   2) aakhri admin ko delete nahi kar sakte (warna koi admin bachega hi nahi)
+     */
+    public void deleteUser(String username, String currentUsername) throws ParkingException {
+        if (username.equals(currentUsername)) {
             throw new InvalidInputException("You cannot delete the account you are signed in with.");
         }
-        User target = users.stream().filter(x -> x.getUsername().equals(username)).findFirst()
-                .orElseThrow(() -> new RecordNotFoundException("User not found."));
-        long admins = users.stream().filter(x -> x.getRole() == Role.ADMIN).count();
-        if (target.getRole() == Role.ADMIN && admins <= 1) {
-            throw new InvalidInputException("At least one administrator must remain.");
+        User target = null;
+        int adminCount = 0;
+        for (User u : users) {
+            if (u.getUsername().equals(username)) {
+                target = u;
+            }
+            if (u.canAdminister()) {
+                adminCount++;
+            }
+        }
+        if (target == null) {
+            throw new RecordNotFoundException("User not found.");
+        }
+        if (target.canAdminister() && adminCount == 1) {
+            throw new InvalidInputException("The last administrator cannot be deleted.");
         }
         users.remove(target);
-        persist();
+        save();
     }
 
-    private void persist() {
+    public List<User> getUsers() {
+        return new ArrayList<>(users);
+    }
+
+    private void save() throws ParkingException {
         try {
             repo.saveAll(users);
         } catch (IOException e) {
-            System.err.println("Could not save users: " + e.getMessage());
+            throw new ParkingException("Could not save users: " + e.getMessage());
         }
     }
 }

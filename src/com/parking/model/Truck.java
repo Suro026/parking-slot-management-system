@@ -1,18 +1,21 @@
 package com.parking.model;
 
-/** Heavy vehicle that needs an oversized bay. */
+/*
+ * Truck - Vehicle ka child class. Truck ke 6 pahiye maane gaye hain.
+ */
 public class Truck extends Vehicle {
 
-    public Truck(String plate, String owner, String phone) {
-        super(plate, owner, phone);
+    public Truck(String plate, String ownerName, String phone) {
+        super(plate, ownerName, phone);
     }
 
     @Override
-    public VehicleType getType() { return VehicleType.TRUCK; }
+    public VehicleType getType() {
+        return VehicleType.TRUCK;
+    }
 
     @Override
-    public String describe() { return "Truck / Heavy vehicle"; }
-
-    @Override
-    public int getWheels() { return 6; }
+    public int getWheels() {
+        return 6;
+    }
 }

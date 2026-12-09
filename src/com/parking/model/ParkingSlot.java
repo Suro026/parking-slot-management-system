@@ -1,82 +1,56 @@
 package com.parking.model;
 
-import com.parking.exception.SlotUnavailableException;
-
-/** A single parking bay. State changes go through guarded methods (encapsulation). */
+/*
+ * ParkingSlot - parking ka ek bay (jagah).
+ * Har bay ka ek id hota hai (jaise F1-C01), floor number, kis type ki gaadi ke liye hai,
+ * aur abhi khaali hai ya bhara hua.
+ * Saved file: slots.csv
+ */
 public class ParkingSlot {
 
-    private final String id;
-    private final int floor;
-    private final VehicleType type;
-    private SlotStatus status;
-    private String currentPlate;   // plate parked here, if OCCUPIED
-    private String reservedFor;    // plate this slot is held for, if RESERVED
+    private final String id;           // unique code, jaise F1-C01 (Floor1-Car-01)
+    private final int floor;           // floor number
+    private final VehicleType type;    // is bay me kis type ki gaadi khadi ho sakti hai
+    private boolean occupied;          // true = bhara hua, false = khaali
+    private String currentPlate;       // abhi kaunsi gaadi khadi hai (khaali ho to "")
 
     public ParkingSlot(String id, int floor, VehicleType type) {
-        this(id, floor, type, SlotStatus.AVAILABLE, "", "");
-    }
-
-    public ParkingSlot(String id, int floor, VehicleType type, SlotStatus status,
-                       String currentPlate, String reservedFor) {
         this.id = id;
         this.floor = floor;
         this.type = type;
-        this.status = status;
-        this.currentPlate = currentPlate == null ? "" : currentPlate;
-        this.reservedFor = reservedFor == null ? "" : reservedFor;
+        this.occupied = false;
+        this.currentPlate = "";
     }
 
-    public void occupy(String plate) throws SlotUnavailableException {
-        boolean heldForThisVehicle = status == SlotStatus.RESERVED && reservedFor.equalsIgnoreCase(plate);
-        if (status != SlotStatus.AVAILABLE && !heldForThisVehicle) {
-            throw new SlotUnavailableException("Slot " + id + " is " + status.getLabel().toLowerCase() + ".");
-        }
-        status = SlotStatus.OCCUPIED;
-        currentPlate = plate;
-        reservedFor = "";
+    public String getId() {
+        return id;
     }
 
+    public int getFloor() {
+        return floor;
+    }
+
+    public VehicleType getType() {
+        return type;
+    }
+
+    public boolean isOccupied() {
+        return occupied;
+    }
+
+    public String getCurrentPlate() {
+        return currentPlate;
+    }
+
+    // Gaadi aayi: bay ko bhara hua mark karo
+    public void occupy(String plate) {
+        this.occupied = true;
+        this.currentPlate = plate;
+    }
+
+    // Gaadi gayi: bay ko khaali mark karo
     public void release() {
-        status = SlotStatus.AVAILABLE;
-        currentPlate = "";
+        this.occupied = false;
+        this.currentPlate = "";
     }
-
-    public void reserve(String plate) throws SlotUnavailableException {
-        if (status != SlotStatus.AVAILABLE) {
-            throw new SlotUnavailableException("Only an available slot can be reserved.");
-        }
-        status = SlotStatus.RESERVED;
-        reservedFor = plate;
-    }
-
-    public void cancelReservation() {
-        if (status == SlotStatus.RESERVED) {
-            status = SlotStatus.AVAILABLE;
-            reservedFor = "";
-        }
-    }
-
-    public void setMaintenance(boolean underMaintenance) throws SlotUnavailableException {
-        if (underMaintenance) {
-            if (status == SlotStatus.OCCUPIED) {
-                throw new SlotUnavailableException("Cannot service an occupied slot.");
-            }
-            status = SlotStatus.MAINTENANCE;
-            reservedFor = "";
-        } else if (status == SlotStatus.MAINTENANCE) {
-            status = SlotStatus.AVAILABLE;
-        }
-    }
-
-    public boolean isAvailable() { return status == SlotStatus.AVAILABLE; }
-
-    public String getId() { return id; }
-    public int getFloor() { return floor; }
-    public VehicleType getType() { return type; }
-    public SlotStatus getStatus() { return status; }
-    public String getCurrentPlate() { return currentPlate; }
-    public String getReservedFor() { return reservedFor; }
-
-    @Override
-    public String toString() { return id + " (" + type.getLabel() + ")"; }
 }

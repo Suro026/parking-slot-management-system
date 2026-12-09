@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ParkEase - Project Explained (Hinglish)</title>
+<style>
+  body{font-family:Segoe UI,Arial,sans-serif;max-width:980px;margin:0 auto;padding:20px;line-height:1.6;color:#1f2937;background:#f8fafc}
+  h1{color:#1e3a8a} h2{color:#1e3a8a;border-bottom:3px solid #bfdbfe;padding-bottom:4px;margin-top:40px}
+  h3{color:#1d4ed8}
+  code,pre{background:#e2e8f0;border-radius:4px;font-family:Consolas,monospace}
+  code{padding:1px 5px} pre{padding:12px;overflow:auto;font-size:13px}
+  table{border-collapse:collapse;width:100%;margin:10px 0;background:#fff}
+  th,td{border:1px solid #cbd5e1;padding:7px 9px;text-align:left;vertical-align:top;font-size:14px}
+  th{background:#dbeafe}
+  .box{background:#fff;border-left:5px solid #2563eb;padding:10px 16px;margin:12px 0;border-radius:4px}
+  .tip{background:#fef9c3;border-left:5px solid #ca8a04;padding:10px 16px;margin:12px 0;border-radius:4px}
+  .flow{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:10px 0}
+  .flow span{background:#2563eb;color:#fff;padding:6px 12px;border-radius:6px;font-size:14px}
+  .flow i{font-style:normal;color:#64748b}
+  nav a{margin-right:12px} details{background:#fff;border:1px solid #cbd5e1;border-radius:6px;padding:8px 14px;margin:8px 0}
+  summary{cursor:pointer;font-weight:600}
+</style>
+</head>
+<body>
+
+<h1>ParkEase - Parking Slot Management System</h1>
+<p><b>Student:</b> Surajit Sadhukhan | Roll 12130824021 | TBIT CSE (AI&amp;ML) | Subject: OOP &amp; Java Lab (PCC-CS593)<br>
+<b>Guides:</b> Prof. Subhajit Roy, Prof. Prosenjit Dinda (Assistant Professors, CSE AI&amp;ML)</p>
+<div class="box">Ye file aapko poora project <b>Hinglish</b> me samjhane ke liye hai: project kya karta hai, flow kaise chalta hai, data kahan save hota hai, har Java file kyun hai, aur sir ke possible sawal-jawab.</div>
+
+<nav>
+<a href="#what">1. Project kya hai</a><a href="#run">2. Chalana</a><a href="#folders">3. Folders</a><a href="#flow">4. Flow</a><a href="#db">5. Database</a><a href="#files">6. Har Java file</a><a href="#oop">7. OOP concepts</a><a href="#walk">8. Code walkthrough</a><a href="#viva">9. Viva Q&amp;A</a><a href="#scope">10. Kya done / kya baaki</a>
+</nav>
+
+<h2 id="what">1. Project kya hai?</h2>
+<p>Ek parking lot ko manage karne wala <b>desktop software</b>. Attendant gaadi ki entry karta hai, software khaali bay deta hai aur ticket banata hai. Gaadi nikalte waqt time ke hisaab se fee nikalta hai aur receipt deta hai. Admin bay aur staff accounts manage karta hai aur kamai ka report dekhta hai.</p>
+<ul>
+<li><b>Language:</b> Java 21 (sirf standard Java, koi bahari library nahi)</li>
+<li><b>Frontend (screen):</b> Java Swing (JFrame, JTabbedPane, JTable...)</li>
+<li><b>Backend (logic):</b> service package ki Java classes</li>
+<li><b>Database:</b> CSV text files (<code>data/slots.csv, tickets.csv, users.csv</code>) - koi MySQL nahi</li>
+</ul>
+<p><b>Login:</b> Admin = <code>admin / admin123</code> &nbsp;|&nbsp; Attendant = <code>attendant / attend123</code></p>
+
+<h2 id="run">2. Kaise chalana hai</h2>
+<pre>run.bat            (double-click) -> app khulta hai
+build.bat          -> source se jar dubara banata hai
+java -jar dist\ParkingSlotManagement.jar</pre>
+<p>Pehli baar chalane par <code>data</code> folder apne aap ban jata hai aur demo data (12 bay, 6 purane tickets, 2 users) bhar jata hai. Data reset karna ho to <code>data</code> folder delete kar do.</p>
+
+<h2 id="folders">3. Folder structure</h2>
+<pre>ParkingSlotManagement/
+  src/com/parking/
+     Main.java            &lt;- program yahin se start
+     model/               &lt;- data ki classes (Vehicle, Car, Ticket, ParkingSlot, User...)
+     exception/           &lt;- apni banayi hui errors
+     util/                &lt;- helper: Validator, PasswordHasher, Format
+     pricing/             &lt;- fee nikalne ka logic
+     storage/             &lt;- CSV file padhna/likhna
+     service/             &lt;- ASLI LOGIC (ParkingService, AuthService, ReportService)
+     ui/                  &lt;- screens (Swing)
+  test/Logic.java         &lt;- 20 test cases ka program
+  data/                   &lt;- CSV files (run karne par banta hai)
+  dist/                   &lt;- ParkingSlotManagement.jar
+  docs/                   &lt;- SRS, DB design, SPMP, Test plan, Report, Slides</pre>
+<div class="tip"><b>Layers ka idea:</b> UI sirf dikhata hai &rarr; Service sochta hai (rules) &rarr; Storage file me save karta hai. Isse har layer ka kaam alag aur samajhne me aasan rehta hai. Ise <b>3-layer architecture</b> kehte hain.</div>
+
+<h2 id="flow">4. Poora flow</h2>
+<h3>A) Program start</h3>
+<div class="flow"><span>Main.main()</span><i>&rarr;</i><span>ParkingService + AuthService bante hain (CSV load)</span><i>&rarr;</i><span>LoginFrame</span><i>&rarr;</i><span>login sahi</span><i>&rarr;</i><span>MainFrame (7 tabs)</span></div>
+
+<h3>B) Check-In (gaadi andar)</h3>
+<div class="flow"><span>CheckInPanel form</span><i>&rarr;</i><span>ParkingService.checkIn()</span><i>&rarr;</i><span>Validator (plate/phone/naam)</span><i>&rarr;</i><span>duplicate check</span><i>&rarr;</i><span>khaali bay dhundo</span><i>&rarr;</i><span>Ticket banao</span><i>&rarr;</i><span>CSV save</span><i>&rarr;</i><span>ticket popup</span></div>
+
+<h3>C) Check-Out (gaadi bahar)</h3>
+<div class="flow"><span>CheckOutPanel search</span><i>&rarr;</i><span>row select</span><i>&rarr;</i><span>calculateFee()</span><i>&rarr;</i><span>payment chuno</span><i>&rarr;</i><span>checkOut()</span><i>&rarr;</i><span>ticket close + bay khaali</span><i>&rarr;</i><span>CSV save</span><i>&rarr;</i><span>receipt popup</span></div>
+
+<h3>D) Fee ka formula</h3>
+<table>
+<tr><th>Step</th><th>Rule</th><th>Example (Car, Rs 30/hr)</th></tr>
+<tr><td>1</td><td>10 minute tak free (grace)</td><td>10 min -> Rs 0</td></tr>
+<tr><td>2</td><td>Minute ko ghante me round-up</td><td>11 min -> 1 ghanta -> Rs 30; 150 min -> 3 ghante -> Rs 90</td></tr>
+<tr><td>3</td><td>Ek din (24 h) me max 10 ghante ka charge (daily cap)</td><td>Truck 12 ghante -> 10x60 = Rs 600</td></tr>
+<tr><td>4</td><td>Poore dino ka cap + bache ghante</td><td>Bike 25 ghante -> 150 + 15 = Rs 165</td></tr>
+</table>
+<p>Rate: Car 30, Bike 15, Truck 60 per ghanta (VehicleType enum me).</p>
+
+<h2 id="db">5. Database kaise kaam karta hai?</h2>
+<p>MySQL ki jagah <b>CSV (Comma Separated Values)</b> files use hui hain. CSV ek simple text file hai jisme har line ek record hai aur columns comma se alag. Notepad/Excel se khol sakte ho.</p>
+<table>
+<tr><th>File</th><th>Columns</th><th>Example line</th></tr>
+<tr><td>slots.csv</td><td>id, floor, type, occupied, currentPlate</td><td>F1-C01,1,CAR,true,WB02AB1234</td></tr>
+<tr><td>tickets.csv</td><td>id, plate, type, owner, phone, slotId, entryTime, exitTime, fee, payment, servedBy</td><td>T0007,WB02AB1234,CAR,Rahul Das,9876543210,F1-C01,2026-12-09T17:14,2026-12-09T19:44,90.0,Cash,attendant</td></tr>
+<tr><td>users.csv</td><td>username, passwordHash, fullName, role</td><td>admin,&lt;salt&gt;$&lt;hash&gt;,Surajit Sadhukhan,ADMIN</td></tr>
+</table>
+<h3>Data ka safar</h3>
+<ol>
+<li>Program start: <code>CsvRepository.loadAll()</code> file ki har line padhta hai, <code>fromFields()</code> se object banata hai &rarr; list <b>memory</b> me.</li>
+<li>Program chalte waqt saara kaam memory ki ArrayList par hota hai (tez).</li>
+<li>Har badlav (check-in, check-out, add bay) ke baad <code>saveAll()</code> poori list file me likh deta hai.</li>
+<li><b>Safe save:</b> pehle <code>.tmp</code> file me likhta hai, phir asli file se badal deta hai. Beech me light jaye to purani file kharab nahi hoti.</li>
+</ol>
+<div class="box"><b>Password:</b> users.csv me password seedha nahi, <b>SHA-256 hash + random salt</b> save hota hai. Login par entered password ka wahi hash banakar compare karte hain. File khol kar bhi asli password pata nahi chalta.</div>
+<div class="tip"><b>Sir poochen "MySQL kyun nahi?":</b> Mini-project ka scope chhota hai aur file storage me setup nahi lagta. Humne <code>Repository</code> interface banaya hai, isliye baad me JDBC/MySQL wali class likhkar jod sakte hain, service ka code nahi badlega (Future work).</div>
+
+<h2 id="files">6. Har Java file: kya karti hai aur kyun hai</h2>
+
+<h3>model/ - data ki classes</h3>
+<table>
+<tr><th>File</th><th>Kya karti hai</th><th>Kyun</th></tr>
+<tr><td>VehicleType</td><td>enum: CAR, BIKE, TRUCK + unka label aur rate</td><td>Rate ek hi jagah; galat type likhna possible nahi</td></tr>
+<tr><td>Vehicle (abstract)</td><td>Gaadi ka common data: plate, owner, phone</td><td>Car/Bike/Truck ka common code ek jagah (inheritance)</td></tr>
+<tr><td>Car, Bike, Truck</td><td>Vehicle ko extend karti hain; type aur wheels batati hain</td><td>Polymorphism: har type apna jawab deti hai</td></tr>
+<tr><td>VehicleFactory</td><td>Type dekhkar sahi Vehicle object banata hai</td><td>Factory pattern: <code>new Car()</code> har jagah nahi likhna</td></tr>
+<tr><td>ParkingSlot</td><td>Ek bay: id, floor, type, bhara hai ya nahi</td><td>Slot ka data + occupy()/release()</td></tr>
+<tr><td>Ticket</td><td>Ek parking record: gaadi, bay, entry/exit time, fee</td><td>Billing aur history ka base; exitTime null = gaadi andar</td></tr>
+<tr><td>User (abstract), Admin, Attendant</td><td>Login karne wale log; role alag</td><td>Inheritance: Admin <code>canAdminister()</code> true deta hai</td></tr>
+</table>
+
+<h3>exception/ - apni errors</h3>
+<p><code>ParkingException</code> (parent) aur 6 bachhe: InvalidInput, DuplicateVehicle, ParkingFull, SlotUnavailable, Authentication, RecordNotFound. <b>Kyun:</b> galti ka matlab clear message ke saath screen tak pahunchta hai; UI me ek hi <code>catch (ParkingException e)</code> kaafi hai.</p>
+
+<h3>util/</h3>
+<table>
+<tr><th>File</th><th>Kaam</th></tr>
+<tr><td>Validator</td><td>Plate, phone, naam, username, password regex se check karta hai</td></tr>
+<tr><td>PasswordHasher</td><td>Password ko salt + SHA-256 se hash karta hai aur match karta hai</td></tr>
+<tr><td>Format</td><td>"Rs 90" aur "09-12-2026 17:14" jaisa display text banata hai</td></tr>
+</table>
+
+<h3>pricing/</h3>
+<table>
+<tr><th>File</th><th>Kaam</th></tr>
+<tr><td>PricingStrategy (interface)</td><td>Contract: <code>calculate(type, duration)</code></td></tr>
+<tr><td>AbstractPricing</td><td>Poora fee algorithm (final method) - Template Method</td></tr>
+<tr><td>StandardPricing</td><td>Sirf grace=10 min, cap=10 h batata hai</td></tr>
+</table>
+
+<h3>storage/</h3>
+<table>
+<tr><th>File</th><th>Kaam</th></tr>
+<tr><td>Repository&lt;T&gt; (interface)</td><td>loadAll / saveAll ka contract (generics)</td></tr>
+<tr><td>CsvRepository&lt;T&gt; (abstract)</td><td>CSV padhna-likhna, safe save</td></tr>
+<tr><td>SlotRepository, TicketRepository, UserRepository</td><td>Object &harr; text columns ka conversion (apni file ke liye)</td></tr>
+</table>
+
+<h3>service/ - asli dimaag</h3>
+<table>
+<tr><th>File</th><th>Kaam</th></tr>
+<tr><td>ParkingService</td><td>checkIn, checkOut, calculateFee, addSlot, deleteSlot, counts</td></tr>
+<tr><td>AuthService</td><td>login, addUser, deleteUser (rules ke saath)</td></tr>
+<tr><td>ReportService</td><td>total/aaj ki kamai, completed count, average fee</td></tr>
+<tr><td>DemoData</td><td>Pehli baar demo bay aur purane tickets banata hai</td></tr>
+</table>
+
+<h3>ui/ - screens</h3>
+<table>
+<tr><th>File</th><th>Kya dikhata hai</th></tr>
+<tr><td>LoginFrame</td><td>Login window, galat password par red message</td></tr>
+<tr><td>MainFrame</td><td>Header + tabs; admin ko hi Administration tab</td></tr>
+<tr><td>BasePanel (abstract)</td><td>Sab panels ka parent; <code>refresh()</code> har panel likhta hai</td></tr>
+<tr><td>DashboardPanel</td><td>4 cards + availability table</td></tr>
+<tr><td>SlotsPanel</td><td>Floor-wise rangeen bay map; admin: add/delete bay</td></tr>
+<tr><td>CheckInPanel</td><td>Entry form</td></tr>
+<tr><td>CheckOutPanel</td><td>Search, fee, payment, receipt</td></tr>
+<tr><td>HistoryPanel</td><td>Saare tickets + search</td></tr>
+<tr><td>ReportsPanel</td><td>Revenue summary</td></tr>
+<tr><td>AdminPanel</td><td>Users add/delete</td></tr>
+<tr><td>TicketText</td><td>Ticket/receipt ka text</td></tr>
+</table>
+
+<h2 id="oop">7. OOP concepts - kahan use hue</h2>
+<table>
+<tr><th>Concept</th><th>Kahan</th><th>Ek line me samjhao</th></tr>
+<tr><td>Class &amp; Object</td><td>Ticket, ParkingSlot</td><td>Class naksha hai, object asli cheez</td></tr>
+<tr><td>Encapsulation</td><td>Vehicle me private fields + getters</td><td>Data chhupa hai, sirf methods se milta hai</td></tr>
+<tr><td>Abstraction</td><td>Vehicle, User, AbstractPricing, CsvRepository</td><td>Adhoori class jiska object nahi banta, bachhe poori karte hain</td></tr>
+<tr><td>Inheritance</td><td>Car/Bike/Truck &rarr; Vehicle; Admin/Attendant &rarr; User</td><td>Parent ka code bachhe reuse karte hain</td></tr>
+<tr><td>Polymorphism (overriding)</td><td><code>getType()</code>, <code>getWheels()</code>, <code>getRole()</code></td><td>Same method, har class me alag jawab</td></tr>
+<tr><td>Overloading</td><td><code>checkOut(id, pay)</code> aur <code>checkOut(id, pay, exitTime)</code></td><td>Same naam, alag parameters</td></tr>
+<tr><td>Interface</td><td>PricingStrategy, Repository&lt;T&gt;</td><td>Sirf contract, kaam implement karne wali class karti hai</td></tr>
+<tr><td>Generics</td><td>Repository&lt;T&gt;, CsvRepository&lt;T&gt;</td><td>Ek class teen types ke liye</td></tr>
+<tr><td>Exception handling</td><td>ParkingException tree, try-catch in UI</td><td>Galti ko sambhalna, program crash nahi</td></tr>
+<tr><td>Collections</td><td>ArrayList, TreeSet</td><td>Dynamic list / sorted unique set</td></tr>
+<tr><td>File I/O</td><td>CsvRepository (java.nio)</td><td>File padhna/likhna</td></tr>
+<tr><td>Design patterns</td><td>Strategy, Template Method, Factory</td><td>Pricing, algorithm template, object creation</td></tr>
+</table>
+
+<h2 id="walk">8. Code walkthrough (sir ko aise samjhao)</h2>
+<details open><summary>checkIn() - 5 step</summary>
+<pre>1. Validator se plate, naam, phone check (galat = InvalidInputException)
+2. findActiveTicketByPlate()  -> mila to DuplicateVehicleException
+3. findFreeSlot(type)         -> null to ParkingFullException
+4. slot.occupy(plate); Ticket banao; tickets.add(ticket)
+5. saveAll() -> CSV me likh diya</pre></details>
+<details><summary>checkOut() - 3 step</summary>
+<pre>1. Active ticket dhundo (nahi mila = RecordNotFoundException)
+2. fee = pricing.calculate(type, entry se exit tak ka time); ticket.close(...)
+3. slot.release(); saveAll()</pre></details>
+<details><summary>AbstractPricing.calculate()</summary>
+<pre>minutes &lt;= 10        -> 0
+hours = ceil(minutes/60)
+fullDays = hours / 24, remaining = hours % 24
+fee = fullDays*dailyCap + min(remaining*rate, dailyCap)</pre></details>
+<details><summary>Login kaise check hota hai</summary>
+<pre>users list me username match + PasswordHasher.matches(password, storedHash)
+sahi = User object (Admin ya Attendant) wapas; galat = AuthenticationException</pre></details>
+
+<h2 id="viva">9. Viva - sambhavit sawal aur jawab</h2>
+<details><summary>Q1. Abstract class aur interface me kya fark hai?</summary>Abstract class me kuch methods ka kaam likha ho sakta hai aur fields bhi hote hain (Vehicle). Interface sirf contract hai (PricingStrategy). Ek class ek hi class extend kar sakti hai par kai interface implement kar sakti hai.</details>
+<details><summary>Q2. Polymorphism kahan hai?</summary>Vehicle v = new Car(...); v.getWheels() Car wala 4 deta hai. Isi tarah users list me Admin/Attendant dono User type me hain aur getRole() alag aata hai.</details>
+<details><summary>Q3. Overloading aur overriding?</summary>Overloading: same class me same naam alag parameters (checkOut ke 2 versions). Overriding: child parent ka method dobara likhta hai (Car.getWheels).</details>
+<details><summary>Q4. Checked exception kyun?</summary>Compiler hume galti sambhalne par majboor karta hai, to koi galti chhoot nahi sakti. ParkingException "extends Exception" hai.</details>
+<details><summary>Q5. Password safe kaise hai?</summary>Plain text nahi, salt + SHA-256 hash. Hash se asli password wapas nahi nikalta.</details>
+<details><summary>Q6. Database kaun sa hai?</summary>CSV files. Repository interface ki wajah se baad me MySQL se badalna aasan hai.</details>
+<details><summary>Q7. Strategy pattern kyun?</summary>Fee ke alag tariff (weekend, festival) nayi class se aa jayenge, ParkingService nahi badlega.</details>
+<details><summary>Q8. Template Method kahan?</summary>AbstractPricing.calculate() fixed steps hai (final); grace aur cap child se aate hain.</details>
+<details><summary>Q9. Factory pattern?</summary>VehicleFactory.create() type dekhkar Car/Bike/Truck banata hai.</details>
+<details><summary>Q10. Generics kahan?</summary>Repository&lt;T&gt; aur CsvRepository&lt;T&gt; - ek hi code Slot, Ticket, User teeno ke liye.</details>
+<details><summary>Q11. try-with-resources kya hai?</summary>CsvRepository me file reader/writer kaam ke baad apne aap band ho jate hain (close() likhna nahi padta).</details>
+<details><summary>Q12. UI me logic kyun nahi?</summary>Logic service me hai taaki UI badle (ya console/web aaye) to rules wahi rahein, aur test bina screen ke ho sake (test/Logic.java).</details>
+<details><summary>Q13. Fee 150 minute car ka kaise?</summary>150 min &gt; 10 grace, ceil(150/60)=3 ghante, 3x30 = Rs 90.</details>
+<details><summary>Q14. Testing kaise ki?</summary>test/Logic.java me 20 cases (valid, invalid, boundary, integration). Sab pass; actual output Test_Plan.xlsx me hai.</details>
+
+<h2 id="scope">10. Scope: kya implement hua, kya baaki</h2>
+<p>SRS me 44 requirements hain. Is version me <b>28 implement</b> hain (~64%), baaki <b>16 Future Work</b>.</p>
+<table>
+<tr><th>Implement (done)</th><th>Future (baaki)</th></tr>
+<tr><td>Login/logout, roles, hashed password<br>Slot map, add/delete bay<br>Check-in (validation, duplicate, full)<br>Check-out, fee, receipt, 3 payment modes<br>History + search<br>Dashboard, revenue report<br>Staff add/delete<br>Demo data, safe CSV save</td>
+<td>Charts/graphs<br>Export report to CSV/PDF<br>Weekend/festival pricing<br>EV charging bay<br>Theme switch (dark mode)<br>Reservation / booking<br>MySQL database<br>Email/SMS alerts, etc.</td></tr>
+</table>
+<div class="tip">Purana poora version GitHub par tag <code>v1-full-version</code> me safe hai. Agar sir poochen to bata sakte ho ki simple version isliye banaya taaki har line samajh aaye.</div>
+
+</body>
+</html>

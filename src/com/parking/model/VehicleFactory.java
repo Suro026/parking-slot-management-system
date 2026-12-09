@@ -1,16 +1,22 @@
 package com.parking.model;
 
-/** Factory that builds the right Vehicle subclass for a given type (polymorphism). */
-public final class VehicleFactory {
+/*
+ * VehicleFactory - FACTORY PATTERN.
+ * Kaam: type dekh kar sahi object (Car / Bike / Truck) bana kar dena.
+ * Fayda: baaki code ko "new Car(...)" likhna nahi padta, sirf VehicleFactory.create(...) bulana hai.
+ *        Kal naya type aaye to sirf yahin ek line badhani hogi.
+ */
+public class VehicleFactory {
 
-    private VehicleFactory() { }
-
+    // static method: object banaye bina seedha VehicleFactory.create(...) se bula sakte hain
     public static Vehicle create(VehicleType type, String plate, String owner, String phone) {
-        return switch (type) {
-            case CAR -> new Car(plate, owner, phone);
-            case BIKE -> new Bike(plate, owner, phone);
-            case TRUCK -> new Truck(plate, owner, phone);
-            case EV -> new ElectricCar(plate, owner, phone);
-        };
+        switch (type) {
+            case CAR:
+                return new Car(plate, owner, phone);
+            case BIKE:
+                return new Bike(plate, owner, phone);
+            default:                 // TRUCK
+                return new Truck(plate, owner, phone);
+        }
     }
 }

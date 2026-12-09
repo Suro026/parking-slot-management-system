@@ -10,86 +10,78 @@ import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.List;
 
-/**
- * Template-method base class for CSV file storage.
- * Subclasses only describe how one object maps to and from a row of fields.
+/*
+ * CsvRepository<T> - CSV file padhne aur likhne ka SARA kaam yahin hai (ABSTRACT + GENERIC class).
+ * Child classes (SlotRepository, TicketRepository, UserRepository) sirf do cheezein batati hain:
+ *    toFields   : ek object ko text ke tukdon (columns) me kaise todna hai
+ *    fromFields : text ke tukdon se wapas object kaise banana hai
+ * Ye TEMPLATE METHOD jaisa idea hai: file wala kaam parent me, object wala kaam child me.
+ *
+ * CSV matlab Comma Separated Values: har line ek record, columns comma se alag.
+ * Hum split(",") use karte hain kyunki Validator naam me comma allow hi nahi karta.
  */
 public abstract class CsvRepository<T> implements Repository<T> {
 
-    private final Path file;
-    private final String header;
+    private final Path file;       // file ka path, jaise data/slots.csv
+    private final String header;   // pehli line (column ke naam)
 
     protected CsvRepository(Path file, String header) {
         this.file = file;
         this.header = header;
     }
 
+    // Child class likhegi: object -> columns
     protected abstract String[] toFields(T item);
 
+    // Child class likhegi: columns -> object (row kharab ho to IllegalArgumentException)
     protected abstract T fromFields(String[] fields);
+
+    // File maujood hai ya nahi (pehli baar run par nahi hoti)
+    public boolean exists() {
+        return Files.exists(file);
+    }
 
     @Override
     public List<T> loadAll() throws IOException {
-        List<T> out = new ArrayList<>();
-        if (!Files.exists(file)) return out;
-        try (BufferedReader r = Files.newBufferedReader(file, StandardCharsets.UTF_8)) {
-            String line = r.readLine(); // header
-            while ((line = r.readLine()) != null) {
-                if (line.isBlank()) continue;
+        List<T> items = new ArrayList<>();
+        if (!Files.exists(file)) {
+            return items;                       // file nahi hai to khaali list
+        }
+        // try-with-resources: kaam ke baad file apne aap band ho jati hai
+        try (BufferedReader reader = Files.newBufferedReader(file, StandardCharsets.UTF_8)) {
+            reader.readLine();                  // pehli line (header) chhod do
+            String line;
+            while ((line = reader.readLine()) != null) {
+                if (line.trim().isEmpty()) {
+                    continue;                   // khaali line skip
+                }
                 try {
-                    out.add(fromFields(split(line)));
-                } catch (RuntimeException badRow) {
-                    System.err.println("Skipping corrupt row in " + file.getFileName() + ": " + line);
+                    String[] fields = line.split(",", -1);   // -1: khaali last column bhi rakho
+                    items.add(fromFields(fields));
+                } catch (RuntimeException e) {
+                    // Ek kharab line poore program ko na roke, bas skip karke console me likh do
+                    System.err.println("Bad row skipped in " + file.getFileName() + ": " + line);
                 }
             }
         }
-        return out;
+        return items;
     }
 
     @Override
     public void saveAll(List<T> items) throws IOException {
-        Files.createDirectories(file.getParent());
-        Path tmp = file.resolveSibling(file.getFileName() + ".tmp");
-        try (BufferedWriter w = Files.newBufferedWriter(tmp, StandardCharsets.UTF_8)) {
-            w.write(header);
-            w.newLine();
+        Files.createDirectories(file.getParent());     // data folder na ho to bana do
+
+        // SAFE SAVE: pehle temporary file me likho, phir usse asli file par move kar do.
+        // Agar beech me light chali jaye to purani file poori bachi rehti hai.
+        Path temp = file.resolveSibling(file.getFileName() + ".tmp");
+        try (BufferedWriter writer = Files.newBufferedWriter(temp, StandardCharsets.UTF_8)) {
+            writer.write(header);
+            writer.newLine();
             for (T item : items) {
-                w.write(join(toFields(item)));
-                w.newLine();
+                writer.write(String.join(",", toFields(item)));   // columns ko comma se jodo
+                writer.newLine();
             }
         }
-        Files.move(tmp, file, StandardCopyOption.REPLACE_EXISTING);
-    }
-
-    public boolean exists() { return Files.exists(file); }
-
-    // ---- minimal RFC-4180 style quoting ----
-    static String join(String[] fields) {
-        StringBuilder sb = new StringBuilder();
-        for (int i = 0; i < fields.length; i++) {
-            if (i > 0) sb.append(',');
-            String f = fields[i] == null ? "" : fields[i];
-            sb.append('"').append(f.replace("\"", "\"\"")).append('"');
-        }
-        return sb.toString();
-    }
-
-    static String[] split(String line) {
-        List<String> parts = new ArrayList<>();
-        StringBuilder cur = new StringBuilder();
-        boolean quoted = false;
-        for (int i = 0; i < line.length(); i++) {
-            char c = line.charAt(i);
-            if (quoted) {
-                if (c == '"') {
-                    if (i + 1 < line.length() && line.charAt(i + 1) == '"') { cur.append('"'); i++; }
-                    else quoted = false;
-                } else cur.append(c);
-            } else if (c == '"') quoted = true;
-            else if (c == ',') { parts.add(cur.toString()); cur.setLength(0); }
-            else cur.append(c);
-        }
-        parts.add(cur.toString());
-        return parts.toArray(new String[0]);
+        Files.move(temp, file, StandardCopyOption.REPLACE_EXISTING);
     }
 }

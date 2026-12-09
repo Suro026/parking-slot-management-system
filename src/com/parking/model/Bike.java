@@ -1,18 +1,21 @@
 package com.parking.model;
 
-/** Two wheeler. */
+/*
+ * Bike - Vehicle ka child class. Car jaisa hi hai, bas type aur pahiye alag hain.
+ */
 public class Bike extends Vehicle {
 
-    public Bike(String plate, String owner, String phone) {
-        super(plate, owner, phone);
+    public Bike(String plate, String ownerName, String phone) {
+        super(plate, ownerName, phone);
     }
 
     @Override
-    public VehicleType getType() { return VehicleType.BIKE; }
+    public VehicleType getType() {
+        return VehicleType.BIKE;
+    }
 
     @Override
-    public String describe() { return "Bike / Scooter"; }
-
-    @Override
-    public int getWheels() { return 2; }
+    public int getWheels() {
+        return 2;
+    }
 }

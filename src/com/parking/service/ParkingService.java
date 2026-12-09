@@ -7,13 +7,12 @@ import com.parking.exception.ParkingFullException;
 import com.parking.exception.RecordNotFoundException;
 import com.parking.exception.SlotUnavailableException;
 import com.parking.model.ParkingSlot;
-import com.parking.model.SlotStatus;
 import com.parking.model.Ticket;
 import com.parking.model.Vehicle;
 import com.parking.model.VehicleFactory;
 import com.parking.model.VehicleType;
-import com.parking.pricing.PricingFactory;
 import com.parking.pricing.PricingStrategy;
+import com.parking.pricing.StandardPricing;
 import com.parking.storage.SlotRepository;
 import com.parking.storage.TicketRepository;
 import com.parking.util.Validator;
@@ -22,232 +21,263 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
-import java.util.Comparator;
-import java.util.EnumMap;
 import java.util.List;
-import java.util.Map;
-import java.util.Optional;
-import java.util.TreeSet;
-import java.util.stream.Collectors;
 
-/**
- * Core business logic: slot allocation, check-in / check-out, billing.
- * The UI listens for changes through {@link DataListener} (observer pattern).
+/*
+ * ParkingService - PROJECT KA DIMAAG (main logic).
+ * Sare rules yahin hain: check-in, check-out, fee, bay add/delete, counts.
+ * Screen (UI) ka code is class ke methods ko bulata hai; UI me koi rule nahi likha.
+ * Data memory me do lists me rehta hai (slots, tickets). Har badlav ke baad file me save kar dete hain.
  */
 public class ParkingService {
 
-    @FunctionalInterface
-    public interface DataListener { void dataChanged(); }
-
-    /** Immutable billing preview for a ticket. */
-    public record Quote(double amount, String tariff, Duration parked, double hourlyRate) { }
-
     private final SlotRepository slotRepo;
     private final TicketRepository ticketRepo;
-    private final Settings settings;
-    private final List<ParkingSlot> slots = new ArrayList<>();
-    private final List<Ticket> tickets = new ArrayList<>();
-    private final List<DataListener> listeners = new ArrayList<>();
 
-    public ParkingService(Path dataDir, Settings settings) {
-        this.settings = settings;
-        this.slotRepo = new SlotRepository(dataDir);
-        this.ticketRepo = new TicketRepository(dataDir);
-        boolean firstRun = !slotRepo.exists();
-        try {
-            slots.addAll(slotRepo.loadAll());
-            tickets.addAll(ticketRepo.loadAll());
-        } catch (IOException e) {
-            System.err.println("Could not load parking data: " + e.getMessage());
-        }
-        if (firstRun || slots.isEmpty()) {
-            DemoData.populate(slots, tickets, settings);
-            persist();
+    private final List<ParkingSlot> slots;      // saare bay
+    private final List<Ticket> tickets;         // saare tickets (active + purane)
+
+    // STRATEGY: fee nikalne wala object. Interface type me rakha hai taaki baad me badal sake.
+    private final PricingStrategy pricing = new StandardPricing();
+
+    // Constructor: program shuru hote hi files se data load karta hai
+    public ParkingService(Path dataFolder) throws IOException {
+        this.slotRepo = new SlotRepository(dataFolder);
+        this.ticketRepo = new TicketRepository(dataFolder);
+
+        boolean firstRun = !slotRepo.exists();          // slots.csv nahi hai = pehli baar chal raha hai
+        this.slots = slotRepo.loadAll();
+        this.tickets = ticketRepo.loadAll();
+
+        if (firstRun) {
+            DemoData.fill(slots, tickets, pricing);     // demo bay aur kuch purane tickets bana do
+            slotRepo.saveAll(slots);                    // seedha repository se save (constructor IOException throw karta hai)
+            ticketRepo.saveAll(tickets);
         }
     }
 
-    // ------------------------------------------------------------ listeners
-    public void addListener(DataListener l) { listeners.add(l); }
+    // ---------------------------------------------------------------- CHECK-IN
 
-    private void changed() {
-        persist();
-        for (DataListener l : new ArrayList<>(listeners)) l.dataChanged();
+    /*
+     * Gaadi andar aayi: details check karo, khaali bay dhundo, ticket banao.
+     * Order important hai: pehle saari validation, tab jaake bay lena (taaki galat data par bay na bhare).
+     */
+    public Ticket checkIn(String plateRaw, VehicleType type, String owner, String phone, String servedBy)
+            throws ParkingException {
+
+        // Step 1: input validate karo (galat ho to yahin exception aa jayega)
+        String plate = Validator.plate(plateRaw);
+        String ownerName = Validator.name(owner);
+        String phoneNo = Validator.phone(phone);
+        if (type == null) {
+            throw new InvalidInputException("Choose a vehicle type.");
+        }
+
+        // Step 2: gaadi pehle se andar to nahi?
+        if (findActiveTicketByPlate(plate) != null) {
+            throw new DuplicateVehicleException("Vehicle " + plate + " is already parked inside.");
+        }
+
+        // Step 3: sahi type ka khaali bay dhundo
+        ParkingSlot slot = findFreeSlot(type);
+        if (slot == null) {
+            throw new ParkingFullException("No free slot for " + type.getLabel() + " right now.");
+        }
+
+        // Step 4: bay bhar do, vehicle aur ticket banao
+        slot.occupy(plate);
+        Vehicle vehicle = VehicleFactory.create(type, plate, ownerName, phoneNo);
+        Ticket ticket = new Ticket(nextTicketId(), vehicle, slot.getId(), LocalDateTime.now(), servedBy);
+        tickets.add(ticket);
+
+        // Step 5: file me save
+        saveAll();
+        return ticket;
     }
 
-    private void persist() {
+    // Pehla khaali bay dhundo jo is type ka ho (simple loop)
+    private ParkingSlot findFreeSlot(VehicleType type) {
+        for (ParkingSlot s : slots) {
+            if (!s.isOccupied() && s.getType() == type) {
+                return s;
+            }
+        }
+        return null;    // koi khaali nahi mila
+    }
+
+    // Is plate ka active (abhi andar wala) ticket dhundo
+    private Ticket findActiveTicketByPlate(String plate) {
+        for (Ticket t : tickets) {
+            if (t.isActive() && t.getVehicle().getPlate().equals(plate)) {
+                return t;
+            }
+        }
+        return null;
+    }
+
+    // Naya ticket number: sabse bada number + 1 (T0001, T0002...). Purane number dobara use nahi hote.
+    private String nextTicketId() {
+        int max = 0;
+        for (Ticket t : tickets) {
+            int number = Integer.parseInt(t.getId().substring(1));   // "T0005" -> 5
+            if (number > max) {
+                max = number;
+            }
+        }
+        return String.format("T%04d", max + 1);
+    }
+
+    // ---------------------------------------------------------------- CHECK-OUT
+
+    // Abhi andar wali gaadiyon me se dhundo (plate ya ticket number ka kuch hissa likhne par)
+    public List<Ticket> searchActive(String text) {
+        String q = text.trim().toUpperCase().replace(" ", "").replace("-", "");
+        List<Ticket> result = new ArrayList<>();
+        for (Ticket t : tickets) {
+            if (!t.isActive()) {
+                continue;
+            }
+            if (t.getVehicle().getPlate().contains(q) || t.getId().contains(q)) {
+                result.add(t);
+            }
+        }
+        return result;
+    }
+
+    // Abhi tak ka fee (screen par live dikhane ke liye)
+    public double calculateFee(Ticket ticket, LocalDateTime now) {
+        Duration parked = Duration.between(ticket.getEntryTime(), now);
+        return pricing.calculate(ticket.getVehicle().getType(), parked);
+    }
+
+    // OVERLOADING: same naam, alag parameters. Ye wala "abhi ke time" par check-out karta hai.
+    public Ticket checkOut(String ticketId, String paymentMethod) throws ParkingException {
+        return checkOut(ticketId, paymentMethod, LocalDateTime.now());
+    }
+
+    // Ye wala exit time bhi leta hai (testing me fixed time dene ke kaam aata hai)
+    public Ticket checkOut(String ticketId, String paymentMethod, LocalDateTime exitTime)
+            throws ParkingException {
+
+        // Step 1: ticket dhundo (active hona chahiye)
+        Ticket ticket = null;
+        for (Ticket t : tickets) {
+            if (t.getId().equals(ticketId) && t.isActive()) {
+                ticket = t;
+            }
+        }
+        if (ticket == null) {
+            throw new RecordNotFoundException("No parked vehicle matches '" + ticketId + "'.");
+        }
+        if (paymentMethod == null || paymentMethod.isEmpty()) {
+            throw new InvalidInputException("Choose a payment method.");
+        }
+
+        // Step 2: fee nikalo aur ticket band karo
+        double fee = calculateFee(ticket, exitTime);
+        ticket.close(exitTime, fee, paymentMethod);
+
+        // Step 3: bay khaali karo
+        ParkingSlot slot = getSlot(ticket.getSlotId());
+        if (slot != null) {
+            slot.release();
+        }
+
+        saveAll();
+        return ticket;
+    }
+
+    // ---------------------------------------------------------------- BAY MANAGEMENT (admin)
+
+    // Naya bay jodo. Id ban jata hai: F + floor + - + type ka letter + number (F1-C05)
+    public ParkingSlot addSlot(int floor, VehicleType type) throws ParkingException {
+        if (floor < 0 || floor > 20) {
+            throw new InvalidInputException("Floor must be between 0 and 20.");
+        }
+        String prefix = "F" + floor + "-" + type.name().charAt(0);   // C, B ya T
+        int number = 1;
+        String id = String.format("%s%02d", prefix, number);
+        while (getSlot(id) != null) {                                // jab tak id le li gayi hai, number badhao
+            number++;
+            id = String.format("%s%02d", prefix, number);
+        }
+        ParkingSlot slot = new ParkingSlot(id, floor, type);
+        slots.add(slot);
+        saveAll();
+        return slot;
+    }
+
+    // Bay delete karo, par bhara hua bay delete nahi ho sakta
+    public void deleteSlot(String id) throws ParkingException {
+        ParkingSlot slot = getSlot(id);
+        if (slot == null) {
+            throw new RecordNotFoundException("Slot not found.");
+        }
+        if (slot.isOccupied()) {
+            throw new SlotUnavailableException("Cannot delete an occupied slot.");
+        }
+        slots.remove(slot);
+        saveAll();
+    }
+
+    public ParkingSlot getSlot(String id) {
+        for (ParkingSlot s : slots) {
+            if (s.getId().equals(id)) {
+                return s;
+            }
+        }
+        return null;
+    }
+
+    // ---------------------------------------------------------------- COUNTS AUR LISTS
+
+    public int countTotal(VehicleType type) {
+        int count = 0;
+        for (ParkingSlot s : slots) {
+            if (s.getType() == type) {
+                count++;
+            }
+        }
+        return count;
+    }
+
+    public int countFree(VehicleType type) {
+        int count = 0;
+        for (ParkingSlot s : slots) {
+            if (!s.isOccupied() && s.getType() == type) {
+                count++;
+            }
+        }
+        return count;
+    }
+
+    public int countOccupied() {
+        int count = 0;
+        for (ParkingSlot s : slots) {
+            if (s.isOccupied()) {
+                count++;
+            }
+        }
+        return count;
+    }
+
+    // Copy bhej rahe hain taaki bahar wala code asli list me chhed-chhad na kar sake
+    public List<ParkingSlot> getSlots() {
+        return new ArrayList<>(slots);
+    }
+
+    public List<Ticket> getTickets() {
+        return new ArrayList<>(tickets);
+    }
+
+    // ---------------------------------------------------------------- FILE SAVE
+
+    private void saveAll() throws ParkingException {
         try {
             slotRepo.saveAll(slots);
             ticketRepo.saveAll(tickets);
         } catch (IOException e) {
-            System.err.println("Could not save parking data: " + e.getMessage());
+            throw new ParkingException("Could not save data: " + e.getMessage());
         }
     }
-
-    // ---------------------------------------------------------------- reads
-    public Settings getSettings() { return settings; }
-
-    public List<ParkingSlot> getSlots() { return List.copyOf(slots); }
-
-    public List<Ticket> getAllTickets() { return List.copyOf(tickets); }
-
-    public List<Ticket> getActiveTickets() {
-        return tickets.stream().filter(Ticket::isActive)
-                .sorted(Comparator.comparing(Ticket::getEntryTime).reversed()).collect(Collectors.toList());
-    }
-
-    public List<Ticket> getCompletedTickets() {
-        return tickets.stream().filter(t -> !t.isActive()).collect(Collectors.toList());
-    }
-
-    public List<Integer> getFloors() {
-        return new ArrayList<>(slots.stream().map(ParkingSlot::getFloor).collect(Collectors.toCollection(TreeSet::new)));
-    }
-
-    public Optional<ParkingSlot> getSlot(String id) {
-        return slots.stream().filter(s -> s.getId().equals(id)).findFirst();
-    }
-
-    public Map<SlotStatus, Long> countByStatus() {
-        Map<SlotStatus, Long> m = new EnumMap<>(SlotStatus.class);
-        for (SlotStatus st : SlotStatus.values()) m.put(st, 0L);
-        slots.forEach(s -> m.merge(s.getStatus(), 1L, Long::sum));
-        return m;
-    }
-
-    public long countAvailable(VehicleType type) {
-        return slots.stream().filter(s -> s.getType() == type && s.isAvailable()).count();
-    }
-
-    public List<ParkingSlot> availableSlots(VehicleType type) {
-        return slots.stream().filter(s -> s.getType() == type && s.isAvailable())
-                .sorted(Comparator.comparingInt(ParkingSlot::getFloor).thenComparing(ParkingSlot::getId))
-                .collect(Collectors.toList());
-    }
-
-    /** Overload 1: first free slot of a type. */
-    public Optional<ParkingSlot> findAvailableSlot(VehicleType type) {
-        return availableSlots(type).stream().findFirst();
-    }
-
-    /** Overload 2: prefers a slot reserved for this plate, then falls back to any free slot. */
-    public Optional<ParkingSlot> findAvailableSlot(VehicleType type, String plate) {
-        Optional<ParkingSlot> held = slots.stream()
-                .filter(s -> s.getType() == type && s.getStatus() == SlotStatus.RESERVED
-                        && s.getReservedFor().equalsIgnoreCase(plate))
-                .findFirst();
-        return held.isPresent() ? held : findAvailableSlot(type);
-    }
-
-    public Optional<Ticket> findActiveTicket(String query) {
-        String q = query == null ? "" : query.trim().toUpperCase().replaceAll("[\\s-]", "");
-        return tickets.stream().filter(Ticket::isActive)
-                .filter(t -> t.getId().equalsIgnoreCase(q) || t.getPlate().equals(q))
-                .findFirst();
-    }
-
-    // -------------------------------------------------------------- check-in
-    public Ticket checkIn(String plateRaw, VehicleType type, String owner, String phone,
-                          String preferredSlotId, String servedBy) throws ParkingException {
-        String plate = Validator.plate(plateRaw);
-        String ownerName = Validator.name(owner);
-        String ph = Validator.phone(phone);
-        if (type == null) throw new InvalidInputException("Choose a vehicle type.");
-        if (findActiveTicket(plate).isPresent()) {
-            throw new DuplicateVehicleException("Vehicle " + plate + " is already parked inside.");
-        }
-
-        ParkingSlot slot;
-        if (preferredSlotId != null && !preferredSlotId.isBlank()) {
-            slot = getSlot(preferredSlotId).orElseThrow(() -> new RecordNotFoundException("Slot not found."));
-            if (slot.getType() != type) {
-                throw new SlotUnavailableException("Slot " + slot.getId() + " is for " + slot.getType().getLabel() + " only.");
-            }
-        } else {
-            slot = findAvailableSlot(type, plate)
-                    .orElseThrow(() -> new ParkingFullException("No free slot for " + type.getLabel() + " right now."));
-        }
-        slot.occupy(plate);
-
-        Vehicle vehicle = VehicleFactory.create(type, plate, ownerName, ph);
-        Ticket ticket = new Ticket(nextTicketId(), vehicle, slot.getId(), LocalDateTime.now(), servedBy);
-        tickets.add(ticket);
-        changed();
-        return ticket;
-    }
-
-    private String nextTicketId() {
-        int max = tickets.stream().map(Ticket::getId)
-                .mapToInt(id -> Integer.parseInt(id.substring(2))).max().orElse(0);
-        return String.format("PK%05d", max + 1);
-    }
-
-    // ------------------------------------------------------------- check-out
-    public Quote quote(Ticket t) {
-        LocalDateTime now = LocalDateTime.now();
-        PricingStrategy strategy = PricingFactory.forTime(now, settings);
-        Duration d = Duration.between(t.getEntryTime(), now);
-        return new Quote(strategy.calculate(t.getType(), d), strategy.getName(), d, settings.getRate(t.getType()));
-    }
-
-    public Ticket checkOut(String ticketId, String paymentMethod) throws ParkingException {
-        Ticket t = findActiveTicket(ticketId)
-                .orElseThrow(() -> new RecordNotFoundException("No parked vehicle matches '" + ticketId + "'."));
-        Quote q = quote(t);
-        t.complete(LocalDateTime.now(), q.amount(), paymentMethod);
-        getSlot(t.getSlotId()).ifPresent(ParkingSlot::release);
-        changed();
-        return t;
-    }
-
-    // ------------------------------------------------------------ slot admin
-    public List<ParkingSlot> addSlots(int floor, VehicleType type, int count) throws ParkingException {
-        if (floor < 0 || floor > 20) throw new InvalidInputException("Floor must be between 0 and 20.");
-        if (count < 1 || count > 50) throw new InvalidInputException("Add between 1 and 50 slots at a time.");
-        String prefix = floorCode(floor) + "-" + type.getCode();
-        int next = slots.stream().filter(s -> s.getId().startsWith(prefix))
-                .mapToInt(s -> Integer.parseInt(s.getId().substring(prefix.length()))).max().orElse(0) + 1;
-        List<ParkingSlot> added = new ArrayList<>();
-        for (int i = 0; i < count; i++) {
-            added.add(new ParkingSlot(prefix + String.format("%02d", next + i), floor, type));
-        }
-        slots.addAll(added);
-        slots.sort(Comparator.comparingInt(ParkingSlot::getFloor).thenComparing(ParkingSlot::getId));
-        changed();
-        return added;
-    }
-
-    public void deleteSlot(String id) throws ParkingException {
-        ParkingSlot s = getSlot(id).orElseThrow(() -> new RecordNotFoundException("Slot not found."));
-        if (s.getStatus() == SlotStatus.OCCUPIED) {
-            throw new SlotUnavailableException("Cannot delete an occupied slot.");
-        }
-        slots.remove(s);
-        changed();
-    }
-
-    public void reserveSlot(String id, String plateRaw) throws ParkingException {
-        String plate = Validator.plate(plateRaw);
-        ParkingSlot s = getSlot(id).orElseThrow(() -> new RecordNotFoundException("Slot not found."));
-        s.reserve(plate);
-        changed();
-    }
-
-    public void cancelReservation(String id) throws ParkingException {
-        getSlot(id).orElseThrow(() -> new RecordNotFoundException("Slot not found.")).cancelReservation();
-        changed();
-    }
-
-    public void setMaintenance(String id, boolean on) throws ParkingException {
-        getSlot(id).orElseThrow(() -> new RecordNotFoundException("Slot not found.")).setMaintenance(on);
-        changed();
-    }
-
-    public void settingsChanged() throws IOException {
-        settings.save();
-        for (DataListener l : new ArrayList<>(listeners)) l.dataChanged();
-    }
-
-    public static String floorCode(int floor) { return floor == 0 ? "G" : "F" + floor; }
-
-    public static String floorName(int floor) { return floor == 0 ? "Ground Floor" : "Floor " + floor; }
 }

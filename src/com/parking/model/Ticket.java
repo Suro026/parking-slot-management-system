@@ -1,19 +1,23 @@
 package com.parking.model;
 
-import java.time.Duration;
 import java.time.LocalDateTime;
 
-/** Parking ticket: created at check-in, completed at check-out. */
+/*
+ * Ticket - ek gaadi ki ek visit ka record (entry se exit tak).
+ * Check-in par ticket banta hai (exitTime khaali), check-out par fee aur exitTime bhar jaate hain.
+ * Saved file: tickets.csv
+ */
 public class Ticket {
 
-    private final String id;
-    private final Vehicle vehicle;
-    private final String slotId;
-    private final LocalDateTime entryTime;
-    private LocalDateTime exitTime;     // null while the vehicle is parked
-    private double fee;
-    private String paymentMethod = "";
-    private String servedBy = "";
+    private final String id;                 // ticket number, jaise T0001
+    private final Vehicle vehicle;           // kaunsi gaadi (HAS-A relation: ticket ke andar vehicle hai)
+    private final String slotId;             // kaunse bay me khadi hai
+    private final LocalDateTime entryTime;   // andar aane ka time
+    private final String servedBy;           // kis staff ne ticket kata (username)
+
+    private LocalDateTime exitTime;          // bahar jaane ka time (abhi tak nahi gayi to null)
+    private double fee;                      // total fee (check-out ke baad)
+    private String paymentMethod;            // Cash / UPI / Card
 
     public Ticket(String id, Vehicle vehicle, String slotId, LocalDateTime entryTime, String servedBy) {
         this.id = id;
@@ -21,40 +25,29 @@ public class Ticket {
         this.slotId = slotId;
         this.entryTime = entryTime;
         this.servedBy = servedBy;
-    }
-
-    public Ticket(String id, Vehicle vehicle, String slotId, LocalDateTime entryTime,
-                  LocalDateTime exitTime, double fee, String paymentMethod, String servedBy) {
-        this(id, vehicle, slotId, entryTime, servedBy);
-        this.exitTime = exitTime;
-        this.fee = fee;
-        this.paymentMethod = paymentMethod;
-    }
-
-    public void complete(LocalDateTime exit, double fee, String paymentMethod) {
-        this.exitTime = exit;
-        this.fee = fee;
-        this.paymentMethod = paymentMethod;
-    }
-
-    public boolean isActive() { return exitTime == null; }
-
-    /** Duration so far (active) or total (completed). */
-    public Duration getDuration() {
-        return Duration.between(entryTime, exitTime == null ? LocalDateTime.now() : exitTime);
+        this.exitTime = null;
+        this.fee = 0;
+        this.paymentMethod = "";
     }
 
     public String getId() { return id; }
     public Vehicle getVehicle() { return vehicle; }
-    public String getPlate() { return vehicle.getPlateNumber(); }
-    public VehicleType getType() { return vehicle.getType(); }
     public String getSlotId() { return slotId; }
     public LocalDateTime getEntryTime() { return entryTime; }
+    public String getServedBy() { return servedBy; }
     public LocalDateTime getExitTime() { return exitTime; }
     public double getFee() { return fee; }
     public String getPaymentMethod() { return paymentMethod; }
-    public String getServedBy() { return servedBy; }
 
-    @Override
-    public String toString() { return id + " " + vehicle.getPlateNumber(); }
+    // Gaadi abhi andar hai? (exitTime null matlab abhi bahar nahi gayi)
+    public boolean isActive() {
+        return exitTime == null;
+    }
+
+    // Check-out: ticket band karo aur fee + payment method save karo
+    public void close(LocalDateTime exitTime, double fee, String paymentMethod) {
+        this.exitTime = exitTime;
+        this.fee = fee;
+        this.paymentMethod = paymentMethod;
+    }
 }

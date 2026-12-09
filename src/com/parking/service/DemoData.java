@@ -2,111 +2,61 @@ package com.parking.service;
 
 import com.parking.model.ParkingSlot;
 import com.parking.model.Ticket;
+import com.parking.model.Vehicle;
 import com.parking.model.VehicleFactory;
 import com.parking.model.VehicleType;
-import com.parking.pricing.PricingFactory;
+import com.parking.pricing.PricingStrategy;
 import java.time.Duration;
 import java.time.LocalDateTime;
-import java.util.Comparator;
 import java.util.List;
-import java.util.Random;
-import java.util.stream.Collectors;
 
-/** Creates a realistic starter lot with two weeks of history on the very first run. */
-final class DemoData {
+/*
+ * DemoData - pehli baar program chalne par demo data banata hai (FR-37).
+ * Kyun: khaali program me kuch dikhta nahi, isliye 12 bay aur 6 purane (fictitious) tickets bana dete hain.
+ * Ye sirf tab chalta hai jab data folder me slots.csv maujood na ho.
+ */
+public class DemoData {
 
-    private static final String[] FIRST = {"Aarav", "Riya", "Soumik", "Priya", "Arjun", "Ananya", "Rahul", "Sneha",
-            "Debjit", "Mitali", "Rohan", "Ishita", "Vikram", "Pooja", "Sayan", "Tania", "Amit", "Neha", "Kunal", "Rima"};
-    private static final String[] LAST = {"Sharma", "Das", "Ghosh", "Banerjee", "Singh", "Mukherjee", "Roy", "Gupta",
-            "Sen", "Patel", "Chatterjee", "Bose", "Mehta", "Dutta", "Nair"};
-    private static final String[] STATES = {"WB", "WB", "WB", "DL", "MH", "KA", "UP", "BR"};
-    private static final String[] PAY = {"Cash", "UPI", "Card", "UPI"};
+    public static void fill(List<ParkingSlot> slots, List<Ticket> tickets, PricingStrategy pricing) {
 
-    private DemoData() { }
-
-    static void populate(List<ParkingSlot> slots, List<Ticket> tickets, Settings settings) {
-        build(slots, 0, VehicleType.BIKE, 10);
-        build(slots, 0, VehicleType.TRUCK, 4);
-        build(slots, 1, VehicleType.CAR, 14);
-        build(slots, 2, VehicleType.CAR, 10);
-        build(slots, 2, VehicleType.EV, 4);
-
-        Random rnd = new Random(2026);
-        LocalDateTime now = LocalDateTime.now();
-
-        // two weeks of completed history
-        int seq = 1;
-        for (int day = 14; day >= 1; day--) {
-            int count = 8 + rnd.nextInt(10);
-            for (int i = 0; i < count; i++) {
-                VehicleType type = pickType(rnd);
-                LocalDateTime in = now.minusDays(day).withHour(7 + rnd.nextInt(14)).withMinute(rnd.nextInt(60)).withSecond(0).withNano(0);
-                LocalDateTime out = in.plusMinutes(25 + rnd.nextInt(420));
-                ParkingSlot slot = pickSlot(slots, type, rnd);
-                var v = VehicleFactory.create(type, plate(rnd), name(rnd), phone(rnd));
-                double fee = PricingFactory.forTime(out, settings).calculate(type, Duration.between(in, out));
-                tickets.add(new Ticket(String.format("PK%05d", seq++), v, slot.getId(), in, out, fee,
-                        PAY[rnd.nextInt(PAY.length)], rnd.nextBoolean() ? "admin" : "attendant"));
-            }
+        // Floor 1: 4 car + 3 bike bay
+        for (int i = 1; i <= 4; i++) {
+            slots.add(new ParkingSlot(String.format("F1-C%02d", i), 1, VehicleType.CAR));
         }
-        // today's completed
-        for (int i = 0; i < 5; i++) {
-            VehicleType type = pickType(rnd);
-            LocalDateTime out = now.minusMinutes(10 + rnd.nextInt(180));
-            LocalDateTime in = out.minusMinutes(30 + rnd.nextInt(240));
-            if (in.toLocalDate().isBefore(now.toLocalDate())) in = now.toLocalDate().atStartOfDay().plusMinutes(5);
-            if (!out.isAfter(in)) out = in.plusMinutes(45);
-            ParkingSlot slot = pickSlot(slots, type, rnd);
-            var v = VehicleFactory.create(type, plate(rnd), name(rnd), phone(rnd));
-            double fee = PricingFactory.forTime(out, settings).calculate(type, Duration.between(in, out));
-            tickets.add(new Ticket(String.format("PK%05d", seq++), v, slot.getId(), in, out, fee,
-                    PAY[rnd.nextInt(PAY.length)], "attendant"));
+        for (int i = 1; i <= 3; i++) {
+            slots.add(new ParkingSlot(String.format("F1-B%02d", i), 1, VehicleType.BIKE));
         }
-        // vehicles currently parked
-        VehicleType[] live = {VehicleType.CAR, VehicleType.CAR, VehicleType.CAR, VehicleType.BIKE, VehicleType.BIKE,
-                VehicleType.BIKE, VehicleType.EV, VehicleType.TRUCK, VehicleType.CAR, VehicleType.BIKE};
-        for (VehicleType type : live) {
-            List<ParkingSlot> free = slots.stream().filter(s -> s.getType() == type && s.isAvailable()).collect(Collectors.toList());
-            if (free.isEmpty()) continue;
-            ParkingSlot slot = free.get(rnd.nextInt(free.size()));
-            var v = VehicleFactory.create(type, plate(rnd), name(rnd), phone(rnd));
-            try {
-                slot.occupy(v.getPlateNumber());
-            } catch (Exception e) { continue; }
-            tickets.add(new Ticket(String.format("PK%05d", seq++), v, slot.getId(),
-                    now.minusMinutes(15 + rnd.nextInt(300)), "attendant"));
+        // Floor 2: 3 car + 2 truck bay
+        for (int i = 1; i <= 3; i++) {
+            slots.add(new ParkingSlot(String.format("F2-C%02d", i), 2, VehicleType.CAR));
         }
-        // one reserved, one under maintenance
-        try {
-            slots.stream().filter(s -> s.getType() == VehicleType.CAR && s.isAvailable()).skip(3).findFirst()
-                    .ifPresent(s -> { try { s.reserve("WB02AB1234"); } catch (Exception ignored) { } });
-            slots.stream().filter(s -> s.getType() == VehicleType.CAR && s.isAvailable()).skip(5).findFirst()
-                    .ifPresent(s -> { try { s.setMaintenance(true); } catch (Exception ignored) { } });
-        } catch (RuntimeException ignored) { }
+        for (int i = 1; i <= 2; i++) {
+            slots.add(new ParkingSlot(String.format("F2-T%02d", i), 2, VehicleType.TRUCK));
+        }
+
+        // Purane tickets: {plate, type, owner, phone, slot, entry-din-pehle, ghante-ruka, payment}
+        Object[][] old = {
+                {"WB02AB1234", VehicleType.CAR, "Rahul Das", "9876543210", "F1-C01", 5, 3, "Cash"},
+                {"WB06CD5678", VehicleType.BIKE, "Amit Roy", "9123456780", "F1-B01", 5, 2, "UPI"},
+                {"MH12XY4321", VehicleType.CAR, "Neha Singh", "9988776655", "F1-C02", 4, 6, "Card"},
+                {"WB74TK9001", VehicleType.TRUCK, "Kiran Das", "9345678901", "F2-T01", 3, 5, "Cash"},
+                {"DL01AA0001", VehicleType.CAR, "Pooja Sen", "9012345678", "F2-C01", 2, 1, "UPI"},
+                {"WB02BK7777", VehicleType.BIKE, "Sourav Paul", "9433112233", "F1-B02", 1, 4, "Cash"},
+        };
+
+        int number = 1;
+        for (Object[] row : old) {
+            VehicleType type = (VehicleType) row[1];
+            Vehicle v = VehicleFactory.create(type, (String) row[0], (String) row[2], (String) row[3]);
+            // entry: kuch din pehle subah 10 baje
+            LocalDateTime entry = LocalDateTime.now().minusDays((Integer) row[5])
+                    .withHour(10).withMinute(0).withSecond(0).withNano(0);
+            LocalDateTime exit = entry.plusHours((Integer) row[6]);
+
+            Ticket t = new Ticket(String.format("T%04d", number++), v, (String) row[4], entry, "attendant");
+            double fee = pricing.calculate(type, Duration.between(entry, exit));
+            t.close(exit, fee, (String) row[7]);
+            tickets.add(t);
+        }
     }
-
-    private static void build(List<ParkingSlot> slots, int floor, VehicleType type, int count) {
-        String prefix = ParkingService.floorCode(floor) + "-" + type.getCode();
-        for (int i = 1; i <= count; i++) slots.add(new ParkingSlot(prefix + String.format("%02d", i), floor, type));
-        slots.sort(Comparator.comparingInt(ParkingSlot::getFloor).thenComparing(ParkingSlot::getId));
-    }
-
-    private static VehicleType pickType(Random r) {
-        int x = r.nextInt(100);
-        return x < 45 ? VehicleType.CAR : x < 80 ? VehicleType.BIKE : x < 90 ? VehicleType.EV : VehicleType.TRUCK;
-    }
-
-    private static ParkingSlot pickSlot(List<ParkingSlot> slots, VehicleType t, Random r) {
-        List<ParkingSlot> m = slots.stream().filter(s -> s.getType() == t).collect(Collectors.toList());
-        return m.get(r.nextInt(m.size()));
-    }
-
-    private static String plate(Random r) {
-        return STATES[r.nextInt(STATES.length)] + String.format("%02d", 1 + r.nextInt(98))
-                + (char) ('A' + r.nextInt(26)) + (char) ('A' + r.nextInt(26)) + String.format("%04d", 1000 + r.nextInt(9000));
-    }
-
-    private static String name(Random r) { return FIRST[r.nextInt(FIRST.length)] + " " + LAST[r.nextInt(LAST.length)]; }
-
-    private static String phone(Random r) { return (6 + r.nextInt(4)) + String.format("%09d", r.nextInt(1_000_000_000)); }
 }

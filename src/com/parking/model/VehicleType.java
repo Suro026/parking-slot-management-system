@@ -1,29 +1,39 @@
 package com.parking.model;
 
-/**
- * Categories of vehicles the parking lot supports.
- * Each constant carries a display label, a one-letter slot code and a default hourly rate.
+/*
+ * VehicleType - gaadi ke type ki list (enum).
+ * Kyun: Car/Bike/Truck ko string se likhne par galti ho sakti hai ("car" vs "Car"),
+ *       enum use karne se sirf yehi 3 values possible hain.
+ * Har type ke saath uska per-hour rate bhi jod diya hai, taaki fee calculation me kaam aaye.
+ * Kaun use karta hai: Vehicle, ParkingSlot, Ticket, StandardPricing, CheckInPanel.
  */
 public enum VehicleType {
-    CAR("Car", "C", 30),
-    BIKE("Bike", "B", 15),
-    TRUCK("Truck", "T", 60),
-    EV("Electric Car", "E", 40);
 
-    private final String label;
-    private final String code;
-    private final double defaultRate;
+    // Naam("screen par dikhne wala naam", rate per hour in rupees)
+    CAR("Car", 30),
+    BIKE("Bike", 15),
+    TRUCK("Truck", 60);
 
-    VehicleType(String label, String code, double defaultRate) {
+    private final String label;        // screen par dikhane ka naam
+    private final double ratePerHour;  // 1 ghante ka charge
+
+    // enum ka constructor - upar ke CAR/BIKE/TRUCK yahin se bante hain
+    VehicleType(String label, double ratePerHour) {
         this.label = label;
-        this.code = code;
-        this.defaultRate = defaultRate;
+        this.ratePerHour = ratePerHour;
     }
 
-    public String getLabel() { return label; }
-    public String getCode() { return code; }
-    public double getDefaultRate() { return defaultRate; }
+    public String getLabel() {
+        return label;
+    }
 
+    public double getRatePerHour() {
+        return ratePerHour;
+    }
+
+    // Combo box me label dikhane ke liye (toString override kiya)
     @Override
-    public String toString() { return label; }
+    public String toString() {
+        return label;
+    }
 }

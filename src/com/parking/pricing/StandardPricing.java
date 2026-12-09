@@ -1,13 +1,20 @@
 package com.parking.pricing;
 
-import com.parking.service.Settings;
-
-/** Weekday tariff. */
+/*
+ * StandardPricing - roz ka normal tariff.
+ * AbstractPricing ka algorithm use karti hai, sirf do values deti hai:
+ *   grace = 10 minute, daily cap = 10 ghante.
+ * (Weekend surcharge abhi future work me hai; wo ek nayi child class se aa jayega.)
+ */
 public class StandardPricing extends AbstractPricing {
 
-    public StandardPricing(Settings settings) { super(settings); }
+    @Override
+    protected int getGraceMinutes() {
+        return 10;
+    }
 
-    @Override protected double multiplier() { return 1.0; }
-
-    @Override public String getName() { return "Standard"; }
+    @Override
+    protected int getDailyCapHours() {
+        return 10;
+    }
 }

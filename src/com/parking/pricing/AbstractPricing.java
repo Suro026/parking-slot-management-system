@@ -1,31 +1,49 @@
 package com.parking.pricing;
 
 import com.parking.model.VehicleType;
-import com.parking.service.Settings;
 import java.time.Duration;
 
-/**
- * Template method: the billing algorithm is fixed here (grace period, hourly
- * rounding, daily cap); subclasses only decide the price multiplier.
+/*
+ * AbstractPricing - fee calculation ka POORA ALGORITHM yahin likha hai.
+ * TEMPLATE METHOD PATTERN: steps parent me fix hain (calculate method "final" hai, koi badal nahi sakta);
+ *   sirf do chhoti cheezein (grace minutes aur daily cap) child class batati hai.
+ *
+ * Fee ke rules:
+ *   1) Grace period ke andar (default 10 min) -> fee 0
+ *   2) Warna minutes ko ghanton me round-UP karo (61 min = 2 ghante)
+ *   3) Har poore din (24 ghante) ka charge = rate x cap ghante (daily cap)
+ *   4) Bache hue ghanton ka charge = min(ghante x rate, daily cap)
  */
 public abstract class AbstractPricing implements PricingStrategy {
 
-    protected final Settings settings;
+    // Child class batayegi: kitne minute free
+    protected abstract int getGraceMinutes();
 
-    protected AbstractPricing(Settings settings) { this.settings = settings; }
-
-    protected abstract double multiplier();
+    // Child class batayegi: ek din me maximum kitne ghante ka charge lagega
+    protected abstract int getDailyCapHours();
 
     @Override
     public final double calculate(VehicleType type, Duration parked) {
-        long minutes = Math.max(0, parked.toMinutes());
-        if (minutes <= settings.getGraceMinutes()) return 0;
+        long minutes = Math.max(0, parked.toMinutes());     // negative time na ho
+
+        // Step 1: grace period me hai to free
+        if (minutes <= getGraceMinutes()) {
+            return 0;
+        }
+
+        // Step 2: minutes ko ghanton me round up (Math.ceil = upar ki taraf round)
         long hours = (long) Math.ceil(minutes / 60.0);
-        double rate = settings.getRate(type);
-        double dailyCap = rate * settings.getDailyCapHours();
+
+        double rate = type.getRatePerHour();
+        double dailyCap = rate * getDailyCapHours();        // ek din ka max charge
+
+        // Step 3: poore din aur bache hue ghante alag karo
         long fullDays = hours / 24;
-        long remainder = hours % 24;
-        double fee = fullDays * dailyCap + Math.min(remainder * rate, dailyCap);
-        return Math.round(fee * multiplier());
+        long remainingHours = hours % 24;
+
+        // Step 4: fee = poore dino ka cap + (bache ghanton ka charge, par cap se zyada nahi)
+        double fee = fullDays * dailyCap + Math.min(remainingHours * rate, dailyCap);
+
+        return Math.round(fee);                             // poore rupaye me
     }
 }

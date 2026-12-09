@@ -1,64 +1,67 @@
 package com.parking.service;
 
 import com.parking.model.Ticket;
-import com.parking.model.VehicleType;
 import java.time.LocalDate;
-import java.util.EnumMap;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
-import java.util.stream.Collectors;
 
-/** Read-only analytics over completed tickets (Collections + streams). */
+/*
+ * ReportService - tickets ki list se hisaab-kitab (totals) nikalta hai.
+ * Reports page aur Dashboard isi se numbers lete hain.
+ * Sirf CLOSED tickets (jinka check-out ho chuka) ki kamai gini jati hai.
+ */
 public class ReportService {
 
     private final ParkingService parking;
 
-    public ReportService(ParkingService parking) { this.parking = parking; }
+    public ReportService(ParkingService parking) {
+        this.parking = parking;
+    }
 
-    private List<Ticket> done() { return parking.getCompletedTickets(); }
+    // Ab tak ki total kamai
+    public double totalRevenue() {
+        double total = 0;
+        for (Ticket t : parking.getTickets()) {
+            if (!t.isActive()) {
+                total += t.getFee();
+            }
+        }
+        return total;
+    }
 
-    /** Revenue per day for the last {@code days} days, oldest first. */
-    public Map<LocalDate, Double> revenueByDay(int days) {
-        Map<LocalDate, Double> m = new LinkedHashMap<>();
+    // Aaj ki kamai: jinka exit time aaj ki date ka hai
+    public double todaysRevenue() {
+        double total = 0;
         LocalDate today = LocalDate.now();
-        for (int i = days - 1; i >= 0; i--) m.put(today.minusDays(i), 0.0);
-        for (Ticket t : done()) m.computeIfPresent(t.getExitTime().toLocalDate(), (d, v) -> v + t.getFee());
-        return m;
+        for (Ticket t : parking.getTickets()) {
+            if (!t.isActive() && t.getExitTime().toLocalDate().equals(today)) {
+                total += t.getFee();
+            }
+        }
+        return total;
     }
 
-    public double revenueOn(LocalDate d) {
-        return done().stream().filter(t -> t.getExitTime().toLocalDate().equals(d)).mapToDouble(Ticket::getFee).sum();
+    // Kitne tickets complete ho chuke
+    public int completedCount() {
+        int count = 0;
+        for (Ticket t : parking.getTickets()) {
+            if (!t.isActive()) {
+                count++;
+            }
+        }
+        return count;
     }
 
-    public double totalRevenue() { return done().stream().mapToDouble(Ticket::getFee).sum(); }
-
-    public double averageFee() { return done().stream().mapToDouble(Ticket::getFee).average().orElse(0); }
-
-    public double averageMinutes() { return done().stream().mapToLong(t -> t.getDuration().toMinutes()).average().orElse(0); }
-
-    public Map<VehicleType, Long> visitsByType() {
-        Map<VehicleType, Long> m = new EnumMap<>(VehicleType.class);
-        for (VehicleType t : VehicleType.values()) m.put(t, 0L);
-        parking.getAllTickets().forEach(t -> m.merge(t.getType(), 1L, Long::sum));
-        return m;
+    // Abhi kitni gaadiyan andar hain
+    public int activeCount() {
+        return parking.getTickets().size() - completedCount();
     }
 
-    public Map<VehicleType, Double> revenueByType() {
-        Map<VehicleType, Double> m = new EnumMap<>(VehicleType.class);
-        for (VehicleType t : VehicleType.values()) m.put(t, 0.0);
-        done().forEach(t -> m.merge(t.getType(), t.getFee(), Double::sum));
-        return m;
-    }
-
-    /** Number of arrivals in each hour of the day (0-23). */
-    public int[] arrivalsByHour() {
-        int[] h = new int[24];
-        parking.getAllTickets().forEach(t -> h[t.getEntryTime().getHour()]++);
-        return h;
-    }
-
-    public Map<String, Long> paymentSplit() {
-        return done().stream().collect(Collectors.groupingBy(Ticket::getPaymentMethod, LinkedHashMap::new, Collectors.counting()));
+    // Average fee = total kamai / complete tickets (0 se divide na ho isliye check)
+    public double averageFee() {
+        int done = completedCount();
+        if (done == 0) {
+            return 0;
+        }
+        return totalRevenue() / done;
     }
 }

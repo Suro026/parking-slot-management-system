@@ -4,17 +4,19 @@ Individual mini-project for **Object Oriented Programming & Java Lab (PCC-CS593)
 
 **Student:** Surajit Sadhukhan  **Roll No.:** 12130824021  **Group:** A
 
-A desktop application written in pure Java (Swing, no third-party libraries) that manages a multi-floor
-parking lot: live slot map, vehicle check-in / check-out, automatic fee calculation, reservations,
-history, reports and staff administration. The interface has a sidebar layout, a top-down drawing of
-each floor on the dashboard, and a light / dark theme switch (login is always light).
+A desktop application in plain Java (Swing, no third-party libraries) that manages a parking lot:
+slot map, vehicle check-in / check-out, automatic fee calculation, history, a revenue report and staff accounts.
+The code is kept simple on purpose, and every file starts with a Hinglish comment explaining what it does and why.
+This version implements 28 of the 44 requirements in the SRS (about 64 percent); the other 16 are listed there as future work.
+
+For a full walkthrough (flow, CSV database, each Java file, OOP map, viva questions) open `docs/Project_Explained.html`.
 
 ## Requirements
 * JDK 17 or newer (developed and tested on JDK 21)
 * Windows, macOS or Linux with a desktop display
 
 ## Build and run
-Windows: double-click `run.bat` (it builds the jar on first use).
+Windows: double-click `run.bat`.
 
 Any platform:
 ```
@@ -29,81 +31,48 @@ java -jar dist/ParkingSlotManagement.jar
 | Administrator | `admin`     | `admin123`  |
 | Attendant     | `attendant` | `attend123` |
 
-Passwords are stored only as salted SHA-256 hashes. Change them from *Administration* after first login.
+Passwords are stored only as salted SHA-256 hashes.
 
-## Features
+## Pages
 | Page | What it does |
 |------|--------------|
-| Dashboard | KPI cards, parking-lot drawing of every floor, occupancy donut, 7-day revenue chart, recent activity |
-| Slot Map | Floor-by-floor tiles, filters; administrator can reserve, set maintenance, delete and add slots in bulk |
-| Check-In | Validated form, auto or manual bay choice, ticket shown after issue |
-| Check-Out | Search parked vehicles, live fee preview, cash / UPI / card, receipt |
-| History | Search + filter every ticket, export to CSV |
-| Reports | Revenue trend (7 / 14 / 30 days), arrivals by hour, revenue by vehicle type |
-| Administration | Staff accounts and tariff settings (administrator only) |
+| Dashboard | Total / occupied / free bays, today's revenue, availability by vehicle type |
+| Slot Map | Floor-wise coloured boxes (green free, red occupied); admin can add and delete bays |
+| Check-In | Validated form, automatic bay choice, ticket popup |
+| Check-Out | Search parked vehicles, fee, Cash / UPI / Card, receipt |
+| History | All tickets with a search box |
+| Reports | Total revenue, completed tickets, vehicles inside, average fee |
+| Administration | Add and delete staff accounts (administrator only) |
 
-Billing rules: free grace period, hourly rounding up, daily cap, weekend surcharge (all configurable).
+Billing: 10 minutes free, then hourly round-up, daily cap of 10 hours, whole rupees. Rates per hour: Car 30, Bike 15, Truck 60.
 
-## Data storage (file handling)
-Everything is stored as plain files in the `data/` folder created next to the jar:
+## Data storage
+Plain CSV files in a `data/` folder created on the first run: `slots.csv`, `tickets.csv`, `users.csv`.
+Delete the folder to reset; demo data (12 bays, 6 old tickets, 2 users) is created again.
 
-| File | Content |
-|------|---------|
-| `slots.csv` | id, floor, type, status, current plate, reserved-for |
-| `tickets.csv` | every ticket: vehicle, owner, slot, entry / exit time, fee, payment |
-| `users.csv` | username, salted password hash, name, role |
-| `settings.properties` | hourly rates, grace period, daily cap, weekend surcharge |
+## Source layout (`src/com/parking`)
+| Package | Contents |
+|---------|----------|
+| `model` | Vehicle (abstract), Car, Bike, Truck, VehicleFactory, VehicleType, ParkingSlot, Ticket, User (abstract), Admin, Attendant |
+| `exception` | ParkingException and six subclasses |
+| `util` | Validator, PasswordHasher, Format |
+| `pricing` | PricingStrategy, AbstractPricing, StandardPricing |
+| `storage` | Repository, CsvRepository, SlotRepository, TicketRepository, UserRepository |
+| `service` | ParkingService, AuthService, ReportService, DemoData |
+| `ui` | LoginFrame, MainFrame, BasePanel, seven page panels, TicketText |
 
-Delete the `data/` folder to reset the system; demo data (42 bays and two weeks of history) is regenerated on next start.
-
-## OOP concepts used (where to find them)
-| Concept | Example |
-|---------|---------|
-| Abstraction / abstract classes | `Vehicle`, `User`, `AbstractPricing`, `CsvRepository` |
-| Interfaces | `PricingStrategy`, `Repository<T>`, `AppContext`, `ParkingService.DataListener` |
-| Inheritance (multilevel) | `Vehicle` -> `Car` -> `ElectricCar`; `StandardPricing` -> `WeekendPricing`; `User` -> `Admin` / `Attendant` |
-| Polymorphism / overriding | `describe()`, `getWheels()`, `multiplier()`, `getName()`, `canAdminister()` |
-| Overloading | `Vehicle` constructors, `ParkingService.findAvailableSlot(...)`, `Validator.number(...)` |
-| Encapsulation | private fields + guarded state changes in `ParkingSlot`, `Ticket`, `Settings` |
-| Exception handling | custom checked hierarchy under `ParkingException` (`ParkingFullException`, `InvalidInputException`, ...) |
-| Collections / generics / streams | `List`, `Map`, `EnumMap`, `TreeSet`, `Optional`, `Repository<T>` |
-| Design patterns | Strategy (pricing), Factory (`VehicleFactory`, `PricingFactory`), Observer (`DataListener`), Template Method |
-| Packages / access modifiers | `model`, `service`, `storage`, `pricing`, `exception`, `util`, `ui` |
-| File handling | `storage` package (CSV + properties, atomic writes) |
-| GUI + validation | Java Swing with custom-painted components; regex input validation in `Validator` |
-
-## Project layout
-```
-src/com/parking/
-  Main.java
-  model/       Vehicle, Car, Bike, Truck, ElectricCar, ParkingSlot, Ticket, User, Admin, Attendant, enums
-  pricing/     PricingStrategy, AbstractPricing, StandardPricing, WeekendPricing, PricingFactory
-  storage/     Repository, CsvRepository, Slot/Ticket/UserRepository
-  service/     ParkingService, AuthService, ReportService, Settings, DemoData
-  exception/   ParkingException and subclasses
-  util/        Validator, Format, PasswordHasher
-  ui/          LoginFrame, MainFrame, dialogs, theme, widgets/, panels/
-```
-
-## Documents (folder `docs/`)
-| File | Content |
-|------|---------|
-| `SRS.pdf` | Software Requirements Specification (FR-01 to FR-44, NFR-01 to NFR-06) |
-| `Database_Design.pdf` | File storage design and data dictionary |
-| `SPMP.pdf` | Software Project Management Plan |
-| `Test_Plan.xlsx` | 20 test cases linked to SRS requirement IDs |
-| `Mini_Project_Report.pdf` | Mini-project report |
-| `Presentation.pdf` | Presentation slides |
-| `uml/` | Use case, class, sequence, activity, state, ER, DFD, V-model and architecture diagrams (PNG) |
-| `screens/` | Screenshots used in the report |
+OOP concepts: abstraction, inheritance, polymorphism (overriding and overloading), interfaces, generics, encapsulation,
+custom checked exceptions, collections, and the Strategy, Template Method and Factory patterns.
 
 ## Tests
-`test/Logic.java` calls the services directly (billing, validation, check-in/out, persistence); `test/T2.java` drives the login window and the History export.
-Compile and run after building the jar:
 ```
-javac -cp dist/ParkingSlotManagement.jar -d out-test test/Logic.java
-java -cp "dist/ParkingSlotManagement.jar;out-test" Logic
+javac -encoding UTF-8 -cp out -d out-test test/Logic.java
+java -cp "out;out-test" Logic
 ```
-(use `:` instead of `;` on Linux and macOS)
+(use `:` instead of `;` on Linux/macOS). 20 cases, all pass; the same cases are in `docs/Test_Plan.xlsx`.
 
-The runnable jar is `dist/ParkingSlotManagement.jar` (run with `java -jar`).
+## Documents (`docs/`)
+SRS.pdf, Database_Design.pdf, SPMP.pdf, Test_Plan.xlsx, Mini_Project_Report.pdf, Presentation.pdf,
+Project_Explained.html, plus `uml/` (diagrams) and `screens/` (screenshots).
+
+The earlier full-featured version (charts, themes, reservations, tariff settings) is kept in the Git tag `v1-full-version`.

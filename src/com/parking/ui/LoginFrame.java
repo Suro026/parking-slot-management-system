@@ -68,6 +68,7 @@ public class LoginFrame extends JFrame {
         form.add(passwordField, c);
 
         messageLabel.setForeground(Color.RED);
+        messageLabel.setPreferredSize(new java.awt.Dimension(260, 20));   // lamba error message bhi poora dikhe, isliye jagah pehle se rakh di
         c.gridx = 0; c.gridy = 4; c.gridwidth = 2;
         form.add(messageLabel, c);
 
